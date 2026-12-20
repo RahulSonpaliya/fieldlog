@@ -2,6 +2,12 @@
 
 A two-screen Flutter app for logging shop visits when coverage is unreliable. Each save commits to SQLite before the form closes. Delivery happens separately, so an agent can move to the next shop immediately.
 
+| Today’s visits | Log a visit | Retry a failed sync |
+| --- | --- | --- |
+| ![Two synced visits and one pending while offline](docs/today.png) | ![New order with an optional delivery note](docs/form.png) | ![Sync sheet after a simulated rejection](docs/retry.png) |
+
+Screens captured from Flutter widgets with sample data.
+
 ## Run
 
 With Flutter installed and an Android emulator or iOS simulator running, run this from the repository root.
@@ -21,7 +27,28 @@ Flutter resolves the dependencies on first run. Select the mobile target if prom
 
 The demo endpoint writes receipts to a separate table on the same device. Synced means the stub acknowledged the visit. There is no remote backup. Uninstalling the app deletes the local data.
 
+## Try a failed delivery
+
+1. With **Simulate offline** enabled, save two visits. Open the sync sheet by tapping **Offline**.
+2. Enable **Fail next sync attempt**, then turn off **Simulate offline** while connected. Only the first queued delivery will fail. The switch resets automatically.
+3. Dismiss the sheet to see **Retry pending** on the attempted visit. The other visit stays **Pending** until its turn.
+4. Tap **Online** and **Retry now**, or wait for the next 15-second check. Both visits should become **Synced**.
+
+The failure switch is session-only. After a restart, unacknowledged visits are pending again and remain eligible for retry.
+
 ## How it works
+
+```mermaid
+flowchart LR
+    Form[Log visit] -->|Commit| DB[(SQLite)]
+    DB -->|Today's rows| List[Today's visits]
+    DB -->|Oldest pending| Worker[Sync worker]
+    Events[Reconnect / timer / manual retry] --> Worker
+    Worker -->|PUT by visit ID| Stub[Local endpoint]
+    Stub -->|Acknowledgement| Worker
+    Worker -->|Mark synced| DB
+```
+
 
 - [Visit form](lib/presentation/visit_form.dart) validates the draft and calls a typed save callback.
 - [SQLite store](lib/data/sqlite_store.dart) uses each unsynced row as its own queue entry. There is no second enqueue step to lose after a crash. The list uses local calendar boundaries. Yesterday's pending visits stay in the queue.
@@ -30,9 +57,9 @@ The demo endpoint writes receipts to a separate table on the same device. Synced
 
 ## Checks
 
-Verified from a clean copy of the tracked source with Flutter 3.47.2. The app launched on an iPhone 17 Pro simulator running iOS 26.3, the Android debug APK built successfully, analysis reported no issues and all seven tests passed. The offline flow was covered by automated tests. Physical devices were not tested.
+Verified from a clean copy of the tracked source with Flutter 3.47.2. The app launched on an iPhone 17 Pro simulator running iOS 26.3, the Android debug APK built successfully, analysis reported no issues and all ten tests passed. The offline flow was covered by automated tests. Physical devices were not tested.
 
-Run `flutter analyze` and `flutter test`. The [SQLite tests](test/visits_test.dart) cover reopening a file, schema migration, midnight boundaries, concurrent triggers, interrupted delivery and duplicate prevention. The [widget test](test/screen_test.dart) exercises validation, offline save, reconnection and automatic retry after a failed request.
+Run `flutter analyze` and `flutter test`. The [SQLite tests](test/visits_test.dart) cover reopening a file, schema migration, midnight boundaries, concurrent triggers, interrupted delivery and duplicate prevention. The [widget tests](test/screen_test.dart) cover validation, saving offline, reconnecting, manual and automatic retries, and per-visit status. They also check both sides of a local commit. A failed write keeps the draft editable. A failed refresh after a successful write offers a read-only retry so the visit is never saved twice.
 
 ## Development notes
 
