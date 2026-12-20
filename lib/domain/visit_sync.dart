@@ -6,3 +6,8 @@ abstract interface class VisitSync {
     required Future<void> Function() onDelivered,
   });
 }
+
+abstract interface class FailureSwitch {
+  bool get armed;
+  set armed(bool value);
+}

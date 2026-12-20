@@ -58,12 +58,16 @@ final class SqliteVisits implements VisitRepository, Outbox {
   final Database _db;
   @override
   Future<void> save(VisitDraft draft, DateTime at) async {
-    await _db.insert('visits', {
-      'shop': draft.shop,
-      'outcome': _storedOutcomes[draft.outcome],
-      'note': draft.note,
-      'stamp': at.millisecondsSinceEpoch,
-    });
+    try {
+      await _db.insert('visits', {
+        'shop': draft.shop,
+        'outcome': _storedOutcomes[draft.outcome],
+        'note': draft.note,
+        'stamp': at.millisecondsSinceEpoch,
+      });
+    } on DatabaseException {
+      throw const SaveFailure();
+    }
   }
 
   @override

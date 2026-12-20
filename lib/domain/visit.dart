@@ -53,3 +53,7 @@ abstract interface class OfflinePreference {
   Future<bool> readOffline();
   Future<void> writeOffline(bool value);
 }
+
+final class SaveFailure implements Exception {
+  const SaveFailure();
+}

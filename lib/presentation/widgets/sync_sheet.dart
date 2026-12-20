@@ -20,18 +20,20 @@ void showSync(BuildContext context, VisitsController controller) {
               Text('Sync status', style: type(25)),
               gap,
               Text(
-                '${controller.waiting} pending across all days',
+                controller.state.readFailed
+                    ? 'Visit count unavailable'
+                    : '${controller.state.waiting} pending across all days',
                 style: type(17),
               ),
               Text(
-                'Visits stay on this phone. The demo server runs locally. Pending visits retry on reconnect, on launch and every 15 seconds while open.',
+                'Visits stay on this phone. The demo server runs locally. Pending visits retry on reconnect, on launch and every ${controller.retryInterval.inSeconds} seconds while open.',
                 style: type(15, muted, FontWeight.w400),
               ),
               gap,
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Simulate offline'),
-                value: controller.simulate,
+                value: controller.state.simulate,
                 onChanged: (v) async {
                   try {
                     await controller.setSimulation(v);
@@ -45,25 +47,29 @@ void showSync(BuildContext context, VisitsController controller) {
                   }
                 },
               ),
-              if (!controller.connected)
+              if (controller.failureSwitch case final control?)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Fail next sync attempt'),
+                  subtitle: const Text(
+                    'The demo server will reject one delivery, then accept retries.',
+                  ),
+                  value: control.armed,
+                  onChanged: controller.simulateFailure,
+                ),
+              if (!controller.state.connected)
                 const Text('No network connection detected.'),
               gap,
               FilledButton(
                 onPressed:
-                    controller.online &&
-                        !controller.busy &&
-                        (controller.waiting > 0 || controller.failed)
+                    !controller.state.readFailed &&
+                        controller.state.online &&
+                        !controller.state.busy &&
+                        (controller.state.waiting > 0 ||
+                            controller.state.failed)
                     ? controller.sync
                     : null,
-                child: Text(
-                  controller.busy
-                      ? 'Syncing…'
-                      : controller.failed
-                      ? 'Retry now'
-                      : controller.waiting == 0
-                      ? 'All synced'
-                      : 'Sync now',
-                ),
+                child: Text(_buttonText(controller)),
               ),
             ],
           ),
@@ -71,4 +77,13 @@ void showSync(BuildContext context, VisitsController controller) {
       ),
     ),
   );
+}
+
+String _buttonText(VisitsController controller) {
+  final state = controller.state;
+  if (state.readFailed) return 'Refresh visits first';
+  if (state.busy) return 'Syncing…';
+  if (state.waiting == 0 && !state.failed) return 'All synced';
+  if (!state.online) return 'Waiting for connection';
+  return state.failed ? 'Retry now' : 'Sync now';
 }

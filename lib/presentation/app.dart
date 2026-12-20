@@ -67,7 +67,8 @@ class _FieldlogState extends State<Fieldlog> with WidgetsBindingObserver {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          textStyle: type(17),
+          textStyle: Theme.of(context).textTheme.labelLarge
+              ?.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
         ),
       ),
     ),

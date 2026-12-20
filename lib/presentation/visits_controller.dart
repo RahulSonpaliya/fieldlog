@@ -3,11 +3,10 @@ import 'dart:developer';
 
 import 'package:flutter/foundation.dart';
 
+import '../domain/network.dart';
 import '../domain/visit.dart';
 import '../domain/visit_sync.dart';
-import '../domain/network.dart';
-
-enum SyncPhase { idle, sending, interrupted }
+import 'visits_state.dart';
 
 final class VisitsController extends ChangeNotifier {
   VisitsController(
@@ -16,42 +15,43 @@ final class VisitsController extends ChangeNotifier {
     this._network,
     this._preference, {
     DateTime Function()? clock,
+    this.retryInterval = const Duration(seconds: 15),
+    this.failureSwitch,
   }) : _now = clock ?? DateTime.now;
+
   final VisitRepository _repository;
   final VisitSync _worker;
   final Network _network;
   final OfflinePreference _preference;
   final DateTime Function() _now;
+  final Duration retryInterval;
+  final FailureSwitch? failureSwitch;
+
   StreamSubscription<bool>? _subscription;
   Timer? _timer;
   bool _disposed = false;
-  int _readVersion = 0, _networkVersion = 0;
-  DailyLog _log = (visits: const [], pendingAcrossDays: 0);
-  late DateTime _date;
-  bool _connected = false, _simulate = false, _readFailed = false;
-  int? _sending;
-  SyncPhase _phase = SyncPhase.idle;
+  int _readVersion = 0;
+  int _networkVersion = 0;
+  late VisitsState _state;
+  VisitsState get state => _state;
 
-  DateTime get date => _date;
-  List<Visit> get visits => _log.visits;
-  int get waiting => _log.pendingAcrossDays;
-  bool get connected => _connected;
-  bool get simulate => _simulate;
-  bool get online => connected && !simulate;
-  int? get sending => _sending;
-  bool get failed => _phase == SyncPhase.interrupted;
-  bool get busy => _phase == SyncPhase.sending;
-  bool get readFailed => _readFailed;
+  void _emit(VisitsState next) {
+    if (_disposed) return;
+    _state = next;
+    notifyListeners();
+  }
 
   Future<void> start() async {
-    _simulate = await _preference.readOffline();
-    await _refresh();
+    final simulate = await _preference.readOffline();
+    final date = _now();
+    final snapshot = await _repository.readDay(date);
     if (_disposed) return;
+    _state = VisitsState(date: date, log: snapshot, simulate: simulate);
     _subscription = _network.changes.listen(
       _connectionChanged,
       onError: (Object error) => _connectionChanged(false),
     );
-    _timer = Timer.periodic(const Duration(seconds: 15), (_) => check());
+    _timer = Timer.periodic(retryInterval, (_) => check());
     unawaited(check());
   }
 
@@ -60,14 +60,15 @@ final class VisitsController extends ChangeNotifier {
     bool available;
     try {
       available = await _network.current();
-    } catch (error, stack) {
-      log('Network probe failed', error: error, stackTrace: stack);
+    } catch (error) {
+      log('Network probe failed: ${error.runtimeType}');
       available = false;
     }
     if (_disposed || version != _networkVersion) return;
     _connectionChanged(available);
     final now = _now();
-    if (_readFailed ||
+    final date = state.date;
+    if (state.readFailed ||
         now.year != date.year ||
         now.month != date.month ||
         now.day != date.day ||
@@ -76,75 +77,75 @@ final class VisitsController extends ChangeNotifier {
     }
   }
 
-  void _connectionChanged(bool value) {
+  void _connectionChanged(bool available) {
     if (_disposed) return;
     _networkVersion++;
-    final changed = value != _connected;
-    _connected = value;
-    if (!online) _worker.pause();
-    if (changed) notifyListeners();
-    if (online && (changed || (!busy && (failed || waiting > 0)))) {
+    final changed = available != state.connected;
+    if (changed) _emit(state.copyWith(connected: available));
+    if (!state.online) {
+      if (changed) _worker.pause();
+      return;
+    }
+    if (changed || (!state.busy && (state.failed || state.waiting > 0))) {
       unawaited(sync());
     }
+  }
+
+  void simulateFailure(bool enabled) {
+    failureSwitch?.armed = enabled;
+    notifyListeners();
   }
 
   Future<void> setSimulation(bool value) async {
     await _preference.writeOffline(value);
     if (_disposed) return;
-    _simulate = value;
-    if (!online) _worker.pause();
-    notifyListeners();
-    if (online) unawaited(sync());
+    _emit(state.copyWith(simulate: value));
+    if (!state.online) {
+      _worker.pause();
+    } else {
+      unawaited(sync());
+    }
   }
 
   Future<void> save(VisitDraft draft) async {
     await _repository.save(draft, _now());
-    // The commit is final. A failed read must never ask the agent to save twice.
+    // A committed write is successful even when the subsequent read fails.
     await reload();
-    if (online) unawaited(sync());
-  }
-
-  Future<void> _refresh() async {
-    final version = ++_readVersion;
-    final now = _now();
-    final result = await _repository.readDay(now);
-    if (_disposed || version != _readVersion) return;
-    _date = now;
-    _log = result;
-    _readFailed = false;
-    notifyListeners();
+    if (state.online) unawaited(sync());
   }
 
   Future<void> reload() async {
+    final version = ++_readVersion;
+    final now = _now();
     try {
-      await _refresh();
-    } catch (error, stack) {
-      log('Unable to read visits', error: error, stackTrace: stack);
-      if (_disposed) return;
-      _readFailed = true;
-      notifyListeners();
+      final result = await _repository.readDay(now);
+      if (version != _readVersion) return;
+      _emit(state.copyWith(date: now, log: result, readFailed: false));
+    } catch (error) {
+      if (version != _readVersion) return;
+      log('Visit refresh failed: ${error.runtimeType}');
+      _emit(state.copyWith(readFailed: true));
     }
   }
 
   Future<void> sync() async {
-    if (!online || _disposed) return;
-    _phase = SyncPhase.sending;
-    final delivery = _worker.drain(
-      onSending: (id) {
-        _sending = id;
-        if (!_disposed) notifyListeners();
-      },
-      onDelivered: reload,
-    );
+    if (_disposed || !state.online) return;
+    // All triggers join the same worker flight. Only its owner publishes completion.
+    final joining = state.busy;
+    if (!joining) _emit(state.copyWith(sync: const SyncState.sending(null)));
     try {
-      await delivery;
-      _phase = SyncPhase.idle;
-    } catch (error, stack) {
-      log('Delivery deferred', error: error, stackTrace: stack);
-      _phase = SyncPhase.interrupted;
-    } finally {
-      _sending = null;
-      if (!_disposed) notifyListeners();
+      await _worker.drain(
+        onSending: (id) => _emit(state.copyWith(sync: SyncState.sending(id))),
+        onDelivered: () async {
+          _state = state.copyWith(sync: const SyncState.sending(null));
+          await reload();
+        },
+      );
+      if (!joining) _emit(state.copyWith(sync: const SyncState.idle()));
+    } catch (error) {
+      if (joining) return;
+      log('Delivery deferred: ${error.runtimeType}');
+      _emit(state.copyWith(sync: SyncState.interrupted(state.sync.visitId)));
     }
   }
 

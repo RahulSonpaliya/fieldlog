@@ -3,21 +3,28 @@ import 'package:intl/intl.dart';
 
 import '../../domain/visit.dart';
 import '../style.dart';
+import '../visits_state.dart';
 
 class VisitCard extends StatelessWidget {
-  const VisitCard({
-    super.key,
-    required this.visit,
-    required this.sendingId,
-    required this.failed,
-  });
+  const VisitCard({super.key, required this.visit, required this.status});
   final Visit visit;
-  final int? sendingId;
-  final bool failed;
+  final VisitStatus status;
   @override
   Widget build(BuildContext context) {
-    final sent = visit.synced, sending = sendingId == visit.id;
-    final color = sent ? green : const Color(0xff915100);
+    final (icon, label, color) = switch (status) {
+      VisitStatus.synced => (Icons.cloud_done_outlined, 'Synced', green),
+      VisitStatus.syncing => (Icons.sync, 'Syncing', green),
+      VisitStatus.pending => (
+        Icons.schedule,
+        'Pending',
+        const Color(0xff915100),
+      ),
+      VisitStatus.retryPending => (
+        Icons.sync_problem,
+        'Retry pending',
+        const Color(0xffad3e21),
+      ),
+    };
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -54,26 +61,9 @@ class VisitCard extends StatelessWidget {
               Expanded(
                 child: Text(visit.details.outcome.label, style: type(14)),
               ),
-              Icon(
-                sent
-                    ? Icons.cloud_done_outlined
-                    : sending
-                    ? Icons.sync
-                    : Icons.schedule,
-                color: color,
-                size: 17,
-              ),
+              Icon(icon, color: color, size: 17),
               const SizedBox(width: 5),
-              Text(
-                sent
-                    ? 'Synced'
-                    : sending
-                    ? 'Syncing'
-                    : failed
-                    ? 'Retry pending'
-                    : 'Pending',
-                style: type(13, color),
-              ),
+              Text(label, style: type(13, color)),
             ],
           ),
         ],

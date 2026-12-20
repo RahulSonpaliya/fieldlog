@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:flutter/material.dart';
 
 import 'style.dart';
@@ -13,7 +15,9 @@ class VisitForm extends StatefulWidget {
 class _VisitFormState extends State<VisitForm> {
   final shop = TextEditingController(), note = TextEditingController();
   Outcome? outcome;
-  bool validate = false, saving = false, failed = false;
+  bool validate = false;
+  bool saving = false;
+  String? errorMessage;
   @override
   void dispose() {
     shop.dispose();
@@ -24,16 +28,22 @@ class _VisitFormState extends State<VisitForm> {
   Future<void> save() async {
     setState(() => validate = true);
     if (shop.text.trim().isEmpty || outcome == null || saving) return;
-    setState(() => saving = true);
+    setState(() {
+      saving = true;
+      errorMessage = null;
+    });
     try {
       await widget.onSave(
         VisitDraft(shop: shop.text, outcome: outcome!, note: note.text),
       );
       if (mounted) Navigator.pop(context, true);
-    } catch (_) {
+    } catch (error, stack) {
+      log('Local save failed: ${error.runtimeType}', stackTrace: stack);
       if (mounted) {
         setState(() {
-          failed = true;
+          errorMessage = error is SaveFailure
+              ? 'Could not save on this phone. Check storage and retry.'
+              : 'Unexpected error during save. Please try again.';
           saving = false;
         });
       }
@@ -85,15 +95,15 @@ class _VisitFormState extends State<VisitForm> {
             Wrap(
               spacing: 9,
               children: [
-                for (final label in Outcome.values)
+                for (final option in Outcome.values)
                   ChoiceChip(
-                    label: Text(label.label),
-                    selected: outcome == label,
+                    label: Text(option.label),
+                    selected: outcome == option,
                     selectedColor: mint,
                     backgroundColor: Colors.white,
                     onSelected: saving
                         ? null
-                        : (_) => setState(() => outcome = label),
+                        : (_) => setState(() => outcome = option),
                   ),
               ],
             ),
@@ -114,18 +124,15 @@ class _VisitFormState extends State<VisitForm> {
               decoration: field('Anything to remember?'),
             ),
             const SizedBox(height: 26),
-            if (failed)
-              const Text(
-                'Could not save on this phone. Check storage and retry.',
-                style: TextStyle(color: Colors.red),
-              ),
+            if (errorMessage case final message?)
+              Text(message, style: const TextStyle(color: Colors.red)),
             FilledButton(
               onPressed: saving ? null : save,
               child: Text(saving ? 'Saving…' : 'Save visit'),
             ),
             gap,
             Text(
-              'Saved on this phone, even offline',
+              'You can save even when offline',
               style: type(13, muted),
               textAlign: TextAlign.center,
             ),

@@ -17,8 +17,8 @@ class TodayScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final today = controller.visits;
-        final now = controller.date;
+        final today = controller.state.visits;
+        final now = controller.state.date;
         return Scaffold(
           bottomNavigationBar: SafeArea(
             top: false,
@@ -48,92 +48,130 @@ class TodayScreen extends StatelessWidget {
           ),
           body: SafeArea(
             bottom: false,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.route_rounded, color: green, size: 29),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Fieldlog',
-                            style: type(21, ink, FontWeight.w800),
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  sliver: SliverList.list(
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.route_rounded,
+                            color: green,
+                            size: 29,
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Fieldlog',
+                                  style: type(21, ink, FontWeight.w800),
+                                ),
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => showSync(context, controller),
+                            style: TextButton.styleFrom(
+                              backgroundColor: controller.state.online
+                                  ? const Color(0xffdef1e4)
+                                  : const Color(0xffffedc7),
+                              foregroundColor: controller.state.online
+                                  ? green
+                                  : const Color(0xff82500e),
+                            ),
+                            icon: Icon(
+                              controller.state.online
+                                  ? Icons.cloud_done_outlined
+                                  : Icons.cloud_off_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              controller.state.online ? 'Online' : 'Offline',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 22),
+                      Text(
+                        DateFormat('EEEE, d MMMM').format(now),
+                        style: type(14, muted),
+                      ),
+                      Text(
+                        'Today’s visits',
+                        style: type(33, ink, FontWeight.w800),
+                      ),
+                      gap,
+                      if (!controller.state.readFailed) DaySummary(controller),
+                      if (controller.state.readFailed)
+                        Column(
+                          children: [
+                            const Icon(
+                              Icons.sync_problem_rounded,
+                              size: 32,
+                              color: green,
+                            ),
+                            gap,
+                            Text('Could not refresh visits', style: type(19)),
+                            const Text(
+                              'Saved visits are still on this phone. Refresh to see the latest list.',
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton.icon(
+                              icon: const Icon(Icons.refresh),
+                              onPressed: controller.reload,
+                              label: const Text('Refresh visits'),
+                            ),
+                          ],
+                        ),
+                      const SizedBox(height: 26),
+                      if (today.isEmpty && !controller.state.readFailed) ...[
+                        const SizedBox(height: 16),
+                        const Center(
+                          child: CustomPaint(
+                            size: Size(166, 119),
+                            painter: ShopArt(),
                           ),
                         ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => showSync(context, controller),
-                      style: TextButton.styleFrom(
-                        backgroundColor: controller.online
-                            ? const Color(0xffdef1e4)
-                            : const Color(0xffffedc7),
-                        foregroundColor: controller.online
-                            ? green
-                            : const Color(0xff82500e),
-                      ),
-                      icon: Icon(
-                        controller.online
-                            ? Icons.cloud_done_outlined
-                            : Icons.cloud_off_outlined,
-                        size: 18,
-                      ),
-                      label: Text(controller.online ? 'Online' : 'Offline'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                Text(
-                  DateFormat('EEEE, d MMMM').format(now),
-                  style: type(14, muted),
-                ),
-                Text('Today’s visits', style: type(33, ink, FontWeight.w800)),
-                gap,
-                DaySummary(controller),
-                if (controller.readFailed)
-                  TextButton(
-                    onPressed: controller.reload,
-                    child: const Text('Could not refresh visits. Retry'),
-                  ),
-                const SizedBox(height: 26),
-                if (today.isEmpty) ...[
-                  const SizedBox(height: 16),
-                  const Center(
-                    child: CustomPaint(
-                      size: Size(166, 119),
-                      painter: ShopArt(),
-                    ),
-                  ),
-                  gap,
-                  Center(child: Text('No visits yet', style: type(22))),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Log your first shop visit.\nYou can save it even when offline.',
-                    textAlign: TextAlign.center,
-                    style: type(15, muted, FontWeight.w400),
-                  ),
-                ] else ...[
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    children: [
-                      Text('Visit history', style: type(18)),
-                      Text('Newest first', style: type(13, muted)),
+                        gap,
+                        Center(child: Text('No visits yet', style: type(22))),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Log your first shop visit.\nYou can save it even when offline.',
+                          textAlign: TextAlign.center,
+                          style: type(15, muted, FontWeight.w400),
+                        ),
+                      ] else if (today.isNotEmpty) ...[
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            Text('Visit history', style: type(18)),
+                            Text('Newest first', style: type(13, muted)),
+                          ],
+                        ),
+                        gap,
+                      ],
                     ],
                   ),
-                  gap,
-                  for (final visit in today)
-                    VisitCard(
-                      key: ValueKey(visit.id),
-                      visit: visit,
-                      sendingId: controller.sending,
-                      failed: controller.failed,
-                    ),
-                ],
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  sliver: SliverList.builder(
+                    itemCount: today.length,
+                    itemBuilder: (context, index) {
+                      final visit = today[index];
+                      return VisitCard(
+                        key: ValueKey(visit.id),
+                        visit: visit,
+                        status: controller.state.sync.statusFor(visit),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
           ),

@@ -8,18 +8,17 @@ class DaySummary extends StatelessWidget {
   const DaySummary(this.controller, {super.key});
   final VisitsController controller;
   String get status {
-    if (controller.readFailed) return 'Visit list unavailable';
-    if (!controller.online) return 'Saved locally · Sync when online';
-    if (controller.failed) return 'Sync interrupted · Retry';
-    if (controller.busy) return 'Syncing visits…';
-    return controller.waiting > 0
+    if (!controller.state.online) return 'Saved locally · Sync when online';
+    if (controller.state.failed) return 'Sync interrupted · Retry';
+    if (controller.state.busy) return 'Syncing visits…';
+    return controller.state.waiting > 0
         ? 'Waiting to sync'
         : 'Everything is up to date';
   }
 
   @override
   Widget build(BuildContext context) {
-    final today = controller.visits;
+    final today = controller.state.visits;
     final count = today.where((visit) => visit.synced).length;
     return Material(
       color: ink,
@@ -42,7 +41,7 @@ class DaySummary extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    controller.failed
+                    controller.state.failed
                         ? Icons.error_outline
                         : Icons.cloud_sync_outlined,
                     color: mint,
