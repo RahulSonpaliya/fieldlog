@@ -30,6 +30,8 @@ The demo endpoint writes receipts to a separate table on the same device. Synced
 
 ## Checks
 
+Verified from a clean copy of the tracked source with Flutter 3.47.2. The app launched on an iPhone 17 Pro simulator running iOS 26.3, the Android debug APK built successfully, analysis reported no issues and all seven tests passed. The offline flow was covered by automated tests. Physical devices were not tested.
+
 Run `flutter analyze` and `flutter test`. The [SQLite tests](test/visits_test.dart) cover reopening a file, schema migration, midnight boundaries, concurrent triggers, interrupted delivery and duplicate prevention. The [widget test](test/screen_test.dart) exercises validation, offline save, reconnection and automatic retry after a failed request.
 
 ## Development notes
