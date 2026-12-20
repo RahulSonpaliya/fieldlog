@@ -57,7 +57,23 @@ flowchart LR
 
 ## Checks
 
-Verified from a clean copy of the tracked source with Flutter 3.47.2. The app launched on an iPhone 17 Pro simulator running iOS 26.3, the Android debug APK built successfully, analysis reported no issues and all ten tests passed. The offline flow was covered by automated tests. Physical devices were not tested.
+With Flutter 3.47.2, the Android debug APK built successfully and the app launched on an iPhone 17 Pro simulator running iOS 26.3. Flutter analysis reported no issues and all ten automated tests passed.
+
+### Physical Android device
+
+Tested the debug APK from commit `502547b` on a vivo V2356 running Android 15 (720 × 1612). **All four visits survived a cold restart and matched four distinct receipts in the local stub.**
+
+| Check | Observed result |
+| --- | --- |
+| Form and layout | Required fields showed validation errors. All four outcomes saved, with and without notes. The visit list scrolled without visible overflow. |
+| Offline restart | Both offline visits, the note and the offline setting persisted after a force-stop and relaunch. |
+| Failed delivery | Only the attempted visit showed **Retry pending**. The second stayed **Pending** until its turn. |
+| Recovery | Automatic retry and **Retry now** both worked. A second cold restart preserved all four **Synced** statuses. |
+| SQLite integrity | `PRAGMA integrity_check` returned `ok`. All four records matched receipts by ID, shop, outcome, note and timestamp. No pending visits or duplicates remained. |
+
+The test used **Simulate offline** and **Fail next sync attempt**. The phone's network settings stayed unchanged, so actual cellular signal loss remains untested.
+
+### Automated tests
 
 Run `flutter analyze` and `flutter test`. The [SQLite tests](test/visits_test.dart) cover reopening a file, schema migration, midnight boundaries, concurrent triggers, interrupted delivery and duplicate prevention. The [widget tests](test/screen_test.dart) cover validation, saving offline, reconnecting, manual and automatic retries, and per-visit status. They also check both sides of a local commit. A failed write keeps the draft editable. A failed refresh after a successful write offers a read-only retry so the visit is never saved twice.
 
